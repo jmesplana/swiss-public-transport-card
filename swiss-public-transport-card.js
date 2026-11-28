@@ -15,6 +15,8 @@ const TRANSLATIONS = {
     sec: 'sec',
     no_departures: 'No departures',
     refresh: 'Refresh',
+    stops: 'Stops',
+    via: 'via',
   },
   it: {
     line: 'Linea',
@@ -30,6 +32,8 @@ const TRANSLATIONS = {
     sec: 'sec',
     no_departures: 'Nessuna partenza',
     refresh: 'Aggiorna',
+    stops: 'Fermate',
+    via: 'via',
   },
   fr: {
     line: 'Ligne',
@@ -45,6 +49,8 @@ const TRANSLATIONS = {
     sec: 'sec',
     no_departures: 'Aucun départ',
     refresh: 'Actualiser',
+    stops: 'Arrêts',
+    via: 'via',
   },
   de: {
     line: 'Linie',
@@ -60,6 +66,8 @@ const TRANSLATIONS = {
     sec: 'Sek.',
     no_departures: 'Keine Abfahrten',
     refresh: 'Aktualisieren',
+    stops: 'Haltestellen',
+    via: 'über',
   },
 };
 
@@ -91,6 +99,11 @@ class SwissPublicTransportCard extends LitElement {
               filter: { integration: 'swiss_public_transport' },
             },
           },
+        },
+        {
+          name: 'stops_entity',
+          required: false,
+          selector: { entity: { domain: 'sensor' } },
         },
       ],
     };
@@ -299,6 +312,96 @@ class SwissPublicTransportCard extends LitElement {
         font-weight: bold;
       }
 
+      /* Stop sequence shown under the next departure. */
+      tr.stops > td {
+        border-top: none;
+        padding: 0 8px 12px;
+      }
+
+      .journey {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        margin-top: 2px;
+      }
+
+      .stop {
+        align-items: baseline;
+        display: grid;
+        gap: 10px;
+        grid-template-columns: 3.1em 14px 1fr auto;
+        line-height: 1.5;
+      }
+
+      .stop-time {
+        color: rgba(255, 255, 254, 0.85);
+        font-size: 0.8rem;
+        font-weight: bold;
+        text-align: right;
+      }
+
+      /* The rail: a dot per stop, joined by a continuous vertical line. */
+      .stop-rail {
+        align-self: stretch;
+        justify-self: center;
+        position: relative;
+        width: 14px;
+      }
+
+      .stop-rail::before {
+        background: rgba(255, 255, 254, 0.45);
+        content: '';
+        inset: 0 auto 0 50%;
+        position: absolute;
+        transform: translateX(-50%);
+        width: 2px;
+      }
+
+      .stop:first-child .stop-rail::before {
+        top: 50%;
+      }
+
+      .stop:last-child .stop-rail::before {
+        bottom: 50%;
+      }
+
+      .stop-dot {
+        background: var(--spt-bg);
+        border: 2px solid rgba(255, 255, 254, 0.75);
+        border-radius: 50%;
+        height: 7px;
+        left: 50%;
+        position: absolute;
+        top: 0.55em;
+        transform: translate(-50%, -50%);
+        width: 7px;
+      }
+
+      .stop.terminus .stop-dot {
+        background: var(--spt-fg);
+        border-color: var(--spt-fg);
+        height: 9px;
+        width: 9px;
+      }
+
+      .stop-name {
+        font-size: 0.82rem;
+        font-weight: normal;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .stop.terminus .stop-name {
+        font-weight: bold;
+      }
+
+      .stop-platform {
+        color: rgba(255, 255, 254, 0.7);
+        font-size: 0.7rem;
+        font-weight: normal;
+      }
+
       .empty {
         color: rgba(255, 255, 254, 0.7);
         font-size: 0.85rem;
@@ -424,6 +527,14 @@ class SwissPublicTransportCard extends LitElement {
     return html`<span>${this._t('in')} ${Math.floor(diffSec / 60)} ${this._t('min')}</span>`;
   }
 
+  _clock(isoString) {
+    if (!isoString) return '';
+    const date = new Date(isoString);
+    return Number.isNaN(date.getTime())
+      ? ''
+      : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+
   _state(entityId) {
     const state = this.hass.states[entityId]?.state;
     return state === undefined || state === 'unknown' || state === 'unavailable' ? '' : state;
@@ -453,6 +564,30 @@ class SwissPublicTransportCard extends LitElement {
     return `https://www.sbb.ch/${this.config.language}?stops=${encodeURIComponent(query)}&moment=dep`;
   }
 
+  // The integration does not expose intermediate stops, so they come from an
+  // optional REST sensor whose `stops` attribute holds the API's passList.
+  _stopsForLine(line) {
+    const entityId = this.config.stops_entity;
+    if (!entityId) return [];
+
+    const connections = this.hass.states[entityId]?.attributes?.stops;
+    if (!Array.isArray(connections)) return [];
+
+    const legs = connections
+      .flat()
+      .filter((leg) => leg && Array.isArray(leg.stops) && leg.stops.length > 1);
+    if (!legs.length) return [];
+
+    // Prefer the leg whose line matches this departure; fall back to the first.
+    const leg = legs.find((l) => line && l.line && l.line.startsWith(line)) || legs[0];
+
+    return leg.stops.map((station, i) => ({
+      station,
+      platform: leg.plats?.[i] || '',
+      time: leg.times?.[i] || leg.deps?.[i] || '',
+    }));
+  }
+
   _toTrip(entities, link, name) {
     const line = this._state(entities.line);
     const delay = parseInt(this._state(entities.delay), 10);
@@ -467,6 +602,7 @@ class SwissPublicTransportCard extends LitElement {
         link,
         name,
         platform: this._state(entities.platform),
+        stops: this._stopsForLine(line),
         time: this._time(entities.departure0),
         transfers: this._state(entities.transfers),
       },
@@ -484,9 +620,9 @@ class SwissPublicTransportCard extends LitElement {
   }
 
   render() {
-    const rows = (this._trips || []).map((trip) => {
+    const rows = (this._trips || []).flatMap((trip, index) => {
       const open = () => window.open(trip.link, '_blank', 'noopener');
-      return html`
+      const row = html`
         <tr
           class="clickable"
           tabindex="0"
@@ -517,6 +653,34 @@ class SwissPublicTransportCard extends LitElement {
           <td class="info">${this._countdown(trip.time)}</td>
         </tr>
       `;
+
+      // Only the next departure carries the stop sequence.
+      if (index !== 0 || !trip.stops?.length) return [row];
+
+      return [
+        row,
+        html`
+          <tr class="stops">
+            <td colspan="5">
+              <div class="journey">
+                ${trip.stops.map((stop, i) => {
+                  const terminus = i === 0 || i === trip.stops.length - 1;
+                  return html`
+                    <div class="stop ${terminus ? 'terminus' : ''}">
+                      <span class="stop-time">${this._clock(stop.time)}</span>
+                      <span class="stop-rail"><span class="stop-dot"></span></span>
+                      <span class="stop-name">${stop.station}</span>
+                      <span class="stop-platform">
+                        ${stop.platform ? `${this._t('platform')} ${stop.platform}` : ''}
+                      </span>
+                    </div>
+                  `;
+                })}
+              </div>
+            </td>
+          </tr>
+        `,
+      ];
     });
 
     const diffMin =
