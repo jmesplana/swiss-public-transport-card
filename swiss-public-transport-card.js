@@ -13,6 +13,8 @@ const TRANSLATIONS = {
     in: 'in',
     min: 'min',
     sec: 'sec',
+    no_departures: 'No departures',
+    refresh: 'Refresh',
   },
   it: {
     line: 'Linea',
@@ -26,6 +28,8 @@ const TRANSLATIONS = {
     in: 'tra',
     min: 'min',
     sec: 'sec',
+    no_departures: 'Nessuna partenza',
+    refresh: 'Aggiorna',
   },
   fr: {
     line: 'Ligne',
@@ -39,6 +43,8 @@ const TRANSLATIONS = {
     in: 'dans',
     min: 'min',
     sec: 'sec',
+    no_departures: 'Aucun départ',
+    refresh: 'Actualiser',
   },
   de: {
     line: 'Linie',
@@ -52,6 +58,8 @@ const TRANSLATIONS = {
     in: 'in',
     min: 'Min.',
     sec: 'Sek.',
+    no_departures: 'Keine Abfahrten',
+    refresh: 'Aktualisieren',
   },
 };
 
@@ -104,32 +112,49 @@ class SwissPublicTransportCard extends LitElement {
 
   static get styles() {
     return css`
+      :host {
+        --spt-bg: #32347d;
+        --spt-fg: #fffffe;
+        --spt-accent: #ffcf41;
+        --spt-red: #eb0000;
+        --spt-rule: rgba(255, 255, 254, 0.22);
+      }
+
       ha-card {
-        background: #32347d;
-        color: #fffffe;
+        background: var(--spt-bg);
+        color: var(--spt-fg);
         font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-variant-numeric: tabular-nums;
+        overflow: hidden;
         position: relative;
       }
 
       .logo {
-        background: #fffffe
+        background: var(--spt-fg)
           url('https://brands.home-assistant.io/_/swiss_public_transport/logo.png') no-repeat left
           bottom / auto 95%;
+        border-radius: 2px;
         height: 18px;
         position: absolute;
-        right: 14px;
-        top: 14px;
+        right: 16px;
+        top: 16px;
         width: 158px;
       }
 
       .title {
+        font-size: 1rem;
         font-weight: bold;
+        letter-spacing: 0.06em;
+        margin: 14px 16px 0;
+        max-width: calc(100% - 200px);
+        overflow: hidden;
+        text-overflow: ellipsis;
         text-transform: uppercase;
-        margin: 10px 14px 0;
+        white-space: nowrap;
       }
 
       .board {
-        padding: 0 14px 14px;
+        padding: 0 16px 14px;
       }
 
       table {
@@ -139,28 +164,35 @@ class SwissPublicTransportCard extends LitElement {
       }
 
       th {
-        font-size: 0.8rem;
+        color: rgba(255, 255, 254, 0.75);
+        font-size: 0.7rem;
         font-weight: normal;
-        padding: 12px 8px 4px;
+        letter-spacing: 0.08em;
+        padding: 14px 8px 6px;
         text-align: left;
+        text-transform: uppercase;
         white-space: nowrap;
       }
 
       tr.clickable {
         cursor: pointer;
+        transition: background 0.15s ease-in-out;
       }
 
-      tr.clickable:hover {
-        background: rgba(255, 255, 255, 0.1);
+      tr.clickable:hover,
+      tr.clickable:focus-visible {
+        background: rgba(255, 255, 255, 0.12);
+        outline: none;
       }
 
       td {
-        border-top: 1px solid #fffffe;
-        padding: 8px;
+        border-top: 1px solid var(--spt-rule);
+        padding: 9px 8px;
         vertical-align: middle;
         white-space: nowrap;
       }
 
+      /* Destination column absorbs the leftover width and ellipsises. */
       th:nth-child(3),
       td:nth-child(3) {
         max-width: 0;
@@ -176,16 +208,18 @@ class SwissPublicTransportCard extends LitElement {
       th:last-child,
       td:last-child {
         padding-right: 0;
+        text-align: right;
       }
 
       .delay {
-        color: #ffcf41;
-        font-size: 0.9em;
+        color: var(--spt-accent);
+        font-size: 0.75em;
         padding-left: 5px;
         vertical-align: super;
       }
 
       .name {
+        font-size: 0.95rem;
         font-weight: bold;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -193,83 +227,141 @@ class SwissPublicTransportCard extends LitElement {
       }
 
       .details {
+        color: rgba(255, 255, 254, 0.7);
         font-size: 0.7rem;
+        font-weight: normal;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
+      .time {
+        font-size: 1rem;
+      }
+
       .platform {
-        font-size: 1.2rem;
+        font-size: 1.15rem;
         font-weight: bold;
       }
 
       .line {
-        background: #fffffe;
+        background: var(--spt-fg);
+        border-radius: 2px;
+        box-sizing: border-box;
+        color: #000;
         display: inline-block;
-        font-size: 0.85rem;
+        font-size: 0.8rem;
         font-weight: bold;
-        line-height: 1.1;
-        min-width: 1.8em;
-        padding: 1px 4px;
+        line-height: 1.25;
+        min-width: 2.1em;
+        padding: 2px 5px;
         text-align: center;
         vertical-align: middle;
         white-space: nowrap;
       }
 
       .B {
-        color: black;
+        color: #000;
       }
 
       .R {
-        border: black 1px solid;
-        color: black;
+        border: #000 1px solid;
+        color: #000;
       }
 
       .RE {
-        border: #eb0000 1px solid;
-        color: #eb0000;
+        border: var(--spt-red) 1px solid;
+        color: var(--spt-red);
       }
 
       .IC,
-      .IR {
-        background: #eb0000;
+      .IR,
+      .EC,
+      .ICE,
+      .TGV {
+        background: var(--spt-red);
+        color: var(--spt-fg);
+      }
+
+      .S,
+      .SN {
+        background: #0079c7;
+        color: var(--spt-fg);
       }
 
       .info {
-        font-size: 0.9rem;
+        font-size: 0.85rem;
+        font-weight: normal;
       }
 
       .countdown-urgent {
-        color: #ffcf41;
+        color: var(--spt-accent);
+        font-weight: bold;
+      }
+
+      .empty {
+        color: rgba(255, 255, 254, 0.7);
+        font-size: 0.85rem;
+        padding: 18px 0 6px;
+        text-align: center;
+      }
+
+      .footer {
+        align-items: center;
+        color: rgba(255, 255, 254, 0.75);
+        display: flex;
+        font-size: 0.7rem;
+        justify-content: flex-end;
+        padding-top: 10px;
       }
 
       .refresh-button {
         background: none;
         border: none;
-        color: #fffffe;
+        border-radius: 50%;
+        color: var(--spt-fg);
         cursor: pointer;
-        padding: 0 5px;
-        vertical-align: middle;
+        display: inline-flex;
         opacity: 0.7;
+        padding: 2px 4px;
+        transition: opacity 0.15s ease-in-out;
+        vertical-align: middle;
       }
-      .refresh-button:hover {
+
+      .refresh-button:hover,
+      .refresh-button:focus-visible {
         opacity: 1;
+        outline: none;
       }
-      .footer {
-        display: flex;
-        justify-content: flex-end;
-        align-items: center;
-        font-size: 0.7rem;
-        padding-top: 8px;
-        opacity: 0.8;
+
+      @media (max-width: 420px) {
+        .logo {
+          display: none;
+        }
+
+        .title {
+          max-width: calc(100% - 16px);
+        }
       }
     `;
   }
 
   connectedCallback() {
     super.connectedCallback();
-    this._interval = setInterval(() => this.requestUpdate(), 1000);
+    // Tick once a second only while a countdown is on screen; otherwise the
+    // board is static between integration updates and needs no re-render.
+    this._interval = setInterval(() => {
+      if (this._hasLiveCountdown()) this.requestUpdate();
+    }, 1000);
+  }
+
+  _hasLiveCountdown() {
+    if (!this._trips?.length) return false;
+    const now = Date.now();
+    return this._trips.some((trip) => {
+      const diff = trip.time.getTime() - now;
+      return diff > -60000 && diff < 3600000;
+    });
   }
 
   disconnectedCallback() {
@@ -283,7 +375,12 @@ class SwissPublicTransportCard extends LitElement {
   }
 
   update(changedProperties) {
-    if (changedProperties.has('config') || (changedProperties.has('hass') && !this.hass.entities)) {
+    if (!this.hass?.entities || !this.hass?.devices) {
+      super.update(changedProperties);
+      return;
+    }
+
+    if (changedProperties.has('config') || !this._entitiesByDevice) {
       this._entitiesIds = Object.entries(this.hass.entities)
         .filter(([_, entity]) => this.config.devices.includes(entity.device_id))
         .map(([entityId, _]) => entityId);
@@ -294,8 +391,8 @@ class SwissPublicTransportCard extends LitElement {
           if (!acc[device_id]) {
             acc[device_id] = {
               entities: {},
-              link: `https://www.sbb.ch/${this.config.language}?stops=${this.hass.devices[device_id].name.replace(' ', '~')}&moment=dep`,
-              name: this.hass.devices[device_id].name.split(' ')[1],
+              link: this._sbbLink(this.hass.devices[device_id].name),
+              name: this._destination(this.hass.devices[device_id].name),
             };
           }
           acc[device_id].entities[translation_key] = entityId;
@@ -308,10 +405,11 @@ class SwissPublicTransportCard extends LitElement {
         .flatMap(([_, { entities, link, name }]) => this._toTrip(entities, link, name))
         .sort((a, b) => a.time - b.time);
 
-      const updateTimes = this._entitiesIds.map((entityId) =>
-        new Date(this.hass.states[entityId].last_updated).getTime()
-      );
-      this._lastUpdated = Math.max(...updateTimes);
+      const updateTimes = this._entitiesIds
+        .map((entityId) => this.hass.states[entityId]?.last_updated)
+        .filter(Boolean)
+        .map((lastUpdated) => new Date(lastUpdated).getTime());
+      this._lastUpdated = updateTimes.length ? Math.max(...updateTimes) : null;
     }
     super.update(changedProperties);
   }
@@ -326,32 +424,55 @@ class SwissPublicTransportCard extends LitElement {
     return html`<span>${this._t('in')} ${Math.floor(diffSec / 60)} ${this._t('min')}</span>`;
   }
 
+  _state(entityId) {
+    const state = this.hass.states[entityId]?.state;
+    return state === undefined || state === 'unknown' || state === 'unavailable' ? '' : state;
+  }
+
+  _time(entityId) {
+    const state = this._state(entityId);
+    return state ? new Date(state) : null;
+  }
+
+  _destination(deviceName) {
+    // Device names are "<start> <destination>", but either station may be
+    // multi-word, so prefer the integration's " - " / " > " separators and
+    // fall back to dropping only the first word.
+    const separated = deviceName.split(/\s+[-–>]\s+/);
+    if (separated.length > 1) return separated[separated.length - 1].trim();
+    const words = deviceName.trim().split(/\s+/);
+    return words.length > 1 ? words.slice(1).join(' ') : deviceName.trim();
+  }
+
+  _sbbLink(deviceName) {
+    const stops = deviceName
+      .split(/\s+[-–>]\s+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const query = (stops.length > 1 ? stops : deviceName.trim().split(/\s+/)).join('~');
+    return `https://www.sbb.ch/${this.config.language}?stops=${encodeURIComponent(query)}&moment=dep`;
+  }
+
   _toTrip(entities, link, name) {
+    const line = this._state(entities.line);
+    const delay = parseInt(this._state(entities.delay), 10);
+    const durationMin = parseFloat(this._state(entities.trip_duration));
+
     return [
       {
-        delay:
-          this.hass.states[entities.delay].state === 'unknown'
-            ? ''
-            : parseInt(this.hass.states[entities.delay].state),
-        duration: (60 * parseFloat(this.hass.states[entities.trip_duration].state)).toFixed(0),
-        line: this.hass.states[entities.line].state,
-        lineType: this.hass.states[entities.line].state.replace(/[0-9]/g, ''),
+        delay: Number.isNaN(delay) || delay === 0 ? '' : delay,
+        duration: Number.isNaN(durationMin) ? '' : (60 * durationMin).toFixed(0),
+        line,
+        lineType: line.replace(/[0-9]/g, ''),
         link,
         name,
-        platform:
-          this.hass.states[entities.platform].state === 'unknown'
-            ? ''
-            : this.hass.states[entities.platform].state,
-        time: new Date(this.hass.states[entities.departure0].state),
-        transfers: this.hass.states[entities.transfers].state,
+        platform: this._state(entities.platform),
+        time: this._time(entities.departure0),
+        transfers: this._state(entities.transfers),
       },
-      {
-        link,
-        name,
-        time: new Date(this.hass.states[entities.departure1].state),
-      },
-      { link, name, time: new Date(this.hass.states[entities.departure2].state) },
-    ];
+      { link, name, time: this._time(entities.departure1) },
+      { link, name, time: this._time(entities.departure2) },
+    ].filter((trip) => trip.time instanceof Date && !Number.isNaN(trip.time.getTime()));
   }
 
   _handleRefresh() {
@@ -363,11 +484,23 @@ class SwissPublicTransportCard extends LitElement {
   }
 
   render() {
-    const rows = this._trips.map((trip) => {
+    const rows = (this._trips || []).map((trip) => {
+      const open = () => window.open(trip.link, '_blank', 'noopener');
       return html`
-        <tr class="clickable" @click="${() => window.open(trip.link, '_blank')}">
+        <tr
+          class="clickable"
+          tabindex="0"
+          role="link"
+          @click="${open}"
+          @keydown="${(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              open();
+            }
+          }}"
+        >
           <td>${trip.line ? html`<span class="line ${trip.lineType}">${trip.line}</span>` : ''}</td>
-          <td>
+          <td class="time">
             ${trip.time.toLocaleTimeString([], {
               hour: '2-digit',
               minute: '2-digit',
@@ -376,7 +509,7 @@ class SwissPublicTransportCard extends LitElement {
           </td>
           <td>
             <div class="name">
-              ${trip.name}${trip.delay ? html`<span class="delay">+${trip.delay}m</span>` : ''}
+              ${trip.name}${trip.delay ? html`<span class="delay">+${trip.delay}'</span>` : ''}
             </div>
             <div class="details">${trip.duration ? `${trip.duration} ${this._t('min')}` : ''}</div>
           </td>
@@ -386,37 +519,54 @@ class SwissPublicTransportCard extends LitElement {
       `;
     });
 
-    const diffMin = Math.floor((Date.now() - this._lastUpdated) / 60000);
-    const lastUpdatedStr = diffMin === 0 ? this._t('just_now') : this._t('min_ago', diffMin);
+    const diffMin =
+      this._lastUpdated === null || this._lastUpdated === undefined
+        ? null
+        : Math.floor((Date.now() - this._lastUpdated) / 60000);
+    const lastUpdatedStr =
+      diffMin === null ? '—' : diffMin === 0 ? this._t('just_now') : this._t('min_ago', diffMin);
 
     return html`
       <ha-card>
         <div class="logo"></div>
         <div class="title">${this.config.title}</div>
         <div class="board">
-          <table>
-            <thead>
-              <tr>
-                <th>${this._t('line')}</th>
-                <th>${this._t('time')}</th>
-                <th>${this._t('destination')}</th>
-                <th>${this._t('platform')}</th>
-                <th>${this._t('info')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${rows}
-            </tbody>
-          </table>
+          ${rows.length
+            ? html`
+                <table>
+                  <thead>
+                    <tr>
+                      <th>${this._t('line')}</th>
+                      <th>${this._t('time')}</th>
+                      <th>${this._t('destination')}</th>
+                      <th>${this._t('platform')}</th>
+                      <th>${this._t('info')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${rows}
+                  </tbody>
+                </table>
+              `
+            : html`<div class="empty">${this._t('no_departures')}</div>`}
           <div class="footer">
             <span>${this._t('last_updated')} ${lastUpdatedStr}</span>
-            <button class="refresh-button" @click="${this._handleRefresh}">
+            <button
+              class="refresh-button"
+              title="${this._t('refresh')}"
+              aria-label="${this._t('refresh')}"
+              @click="${this._handleRefresh}"
+            >
               <ha-icon icon="mdi:refresh"></ha-icon>
             </button>
           </div>
         </div>
       </ha-card>
     `;
+  }
+
+  getCardSize() {
+    return 1 + Math.ceil((this._trips?.length || 3) / 2);
   }
 
   setConfig(config) {

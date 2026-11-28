@@ -1,0 +1,17 @@
+Swiss Public Transport Card
+Copyright 2025 a-p-z
+
+This product includes software developed by a-p-z
+(https://github.com/a-p-z/swiss-public-transport-card),
+licensed under the Apache License, Version 2.0.
+
+Modifications in this fork
+--------------------------
+Copyright 2026 John Mark Esplana
+
+The following file has been modified from the original:
+  swiss-public-transport-card.js
+
+Changes include fixes to entity-state handling, the update lifecycle,
+station-name parsing, and the card's visual styling. See the repository
+commit history for details.

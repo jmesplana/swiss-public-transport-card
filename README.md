@@ -2,6 +2,10 @@
 
 A minimalistic, SBB-style departure board for [Home Assistant](https://github.com/home-assistant/core), specifically designed for the [Swiss Public Transport](https://www.home-assistant.io/integrations/swiss_public_transport) integration.
 
+> This is a fork of [a-p-z/swiss-public-transport-card](https://github.com/a-p-z/swiss-public-transport-card)
+> with fixes to entity-state handling, the update lifecycle, station-name parsing,
+> and the card's styling.
+
 ![Preview](https://raw.githubusercontent.com/a-p-z/swiss-public-transport-card/main/images/preview.png)
 
 ## Features
@@ -19,21 +23,25 @@ A minimalistic, SBB-style departure board for [Home Assistant](https://github.co
 [![hacs_badge](https://img.shields.io/badge/HACS-Default-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
 
 1. Open **HACS** in your Home Assistant.
-2. Go to **Frontend** and click the "+" button.
-3. Search for `Swiss Public Transport Card`.
-4. Install and reload your dashboard.
+2. Open the **⋮** menu and choose **Custom repositories**.
+3. Add `https://github.com/jmesplana/swiss-public-transport-card` with category **Dashboard** (older HACS: **Lovelace**).
+4. Search for `Swiss Public Transport Card`, download it, then reload your dashboard.
 
 ### Manual Installation
 
-1. Download the [swiss-public-transport-card.js](https://github.com/a-p-z/swiss-public-transport-card/releases/latest) from the latest release.
-2. Upload it to your `www` folder.
-3. Add the resource to your dashboard:
+1. Download [swiss-public-transport-card.js](https://github.com/jmesplana/swiss-public-transport-card/blob/main/swiss-public-transport-card.js) from this repository.
+2. Upload it to your `config/www` folder.
+3. Add the resource to your dashboard (Settings → Dashboards → ⋮ → Resources):
 
 ```yaml
 resources:
   - url: /local/swiss-public-transport-card.js
     type: module
 ```
+
+> **Note**: If you installed via HACS, the file lives at
+> `/hacsfiles/swiss-public-transport-card/swiss-public-transport-card.js` instead.
+> Load only one copy — both register the same custom element.
 
 ## Configuration
 
@@ -60,4 +68,4 @@ devices:
 
 ## Credits
 
-Created by a-p-z. Based on the official SBB branding.
+Originally created by [a-p-z](https://github.com/a-p-z). Based on the official SBB branding.
