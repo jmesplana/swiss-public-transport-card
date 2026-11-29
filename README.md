@@ -15,8 +15,9 @@ A minimalistic, SBB-style departure board for [Home Assistant](https://github.co
 - 🛠️ **Visual Editor**: Full support for the Home Assistant card editor.
 - 🌐 **Multilingual**: Supports English, German, French, and Italian.
 - 🔄 **Manual Refresh**: Built-in button to trigger entity updates.
-- 🚏 **Intermediate Stops**: Optional stop sequence under the next departure (see [STOPS.md](STOPS.md)).
-- 🔀 **Transfers**: Change count beside the duration, and change stations marked in the stop sequence.
+- 🔀 **Transfers**: Change count beside the duration, and an optional leg-by-leg
+  breakdown showing where you change, what you catch, and how long you wait
+  (see [JOURNEY.md](JOURNEY.md)).
 
 ## Installation
 
@@ -52,9 +53,8 @@ The card features a built-in visual editor. Simply add the card to your dashboar
 - **Title**: Header text for your board.
 - **Language**: Choose between EN, DE, FR, IT using a sleek toggle group.
 - **Devices**: A list of `device_id`.
-- **Stops entity** (optional): A sensor whose `stops` attribute holds the route's
-  intermediate stops. See [STOPS.md](STOPS.md) for the REST sensor that provides it.
-- **Max stops** (optional): Rows to keep in the stop sequence; `0` shows every stop.
+- **Stops entity** (optional): A sensor whose `legs` attribute holds the journey's
+  legs. See [JOURNEY.md](JOURNEY.md) for the REST sensor that provides it.
 
 ### YAML Example
 
@@ -67,7 +67,7 @@ language: 'de'
 devices:
   - f8823c9172087654a9b1c9e3d8f
   - a1b2c3d4e5f6g7h8i9j0k1l2m3n
-stops_entity: sensor.swiss_transport_stops # optional
+stops_entity: sensor.geneva_journey # optional
 ```
 
 > **Note**: To find your `device_id`, go to **Settings > Devices & Services > Swiss Public Transport** and check the URL of the device page or use the Developer Tools.

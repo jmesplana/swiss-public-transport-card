@@ -20,6 +20,7 @@ const TRANSLATIONS = {
     direct: 'direct',
     change: 'change',
     changes: 'changes',
+    wait: 'wait',
   },
   it: {
     line: 'Linea',
@@ -40,6 +41,7 @@ const TRANSLATIONS = {
     direct: 'diretto',
     change: 'cambio',
     changes: 'cambi',
+    wait: 'attesa',
   },
   fr: {
     line: 'Ligne',
@@ -60,6 +62,7 @@ const TRANSLATIONS = {
     direct: 'direct',
     change: 'changement',
     changes: 'changements',
+    wait: 'attente',
   },
   de: {
     line: 'Linie',
@@ -80,6 +83,7 @@ const TRANSLATIONS = {
     direct: 'direkt',
     change: 'Umstieg',
     changes: 'Umstiege',
+    wait: 'Wartezeit',
   },
 };
 
@@ -116,11 +120,6 @@ class SwissPublicTransportCard extends LitElement {
           name: 'stops_entity',
           required: false,
           selector: { entity: { domain: 'sensor' } },
-        },
-        {
-          name: 'max_stops',
-          required: false,
-          selector: { number: { min: 0, max: 60, mode: 'box' } },
         },
       ],
     };
@@ -329,125 +328,73 @@ class SwissPublicTransportCard extends LitElement {
         font-weight: bold;
       }
 
-      /* Stop sequence shown under the next departure. */
-      tr.stops > td {
+      /* Journey legs shown under the next departure. */
+      tr.legs > td {
         border-top: none;
-        padding: 0 8px 12px;
+        padding: 2px 8px 12px;
       }
 
       .journey {
         display: flex;
         flex-direction: column;
-        gap: 0;
-        margin-top: 2px;
       }
 
-      .stop {
-        align-items: baseline;
+      .leg {
+        align-items: center;
         display: grid;
         gap: 10px;
-        grid-template-columns: 3.1em 14px 1fr auto;
-        line-height: 1.5;
+        grid-template-columns: 7.4em auto 1fr auto;
+        padding: 3px 0;
       }
 
-      .stop-time {
-        color: rgba(255, 255, 254, 0.85);
-        font-size: 0.8rem;
+      .leg-time {
+        color: var(--spt-fg);
+        font-size: 0.78rem;
         font-weight: bold;
-        text-align: right;
+        white-space: nowrap;
       }
 
-      /* The rail: a dot per stop, joined by a continuous vertical line. */
-      .stop-rail {
-        align-self: stretch;
-        justify-self: center;
-        position: relative;
-        width: 14px;
-      }
-
-      .stop-rail::before {
-        background: rgba(255, 255, 254, 0.45);
-        content: '';
-        inset: 0 auto 0 50%;
-        position: absolute;
-        transform: translateX(-50%);
-        width: 2px;
-      }
-
-      .stop:first-child .stop-rail::before {
-        top: 50%;
-      }
-
-      .stop:last-child .stop-rail::before {
-        bottom: 50%;
-      }
-
-      .stop-dot {
-        background: var(--spt-bg);
-        border: 2px solid rgba(255, 255, 254, 0.75);
-        border-radius: 50%;
-        height: 7px;
-        left: 50%;
-        position: absolute;
-        top: 0.55em;
-        transform: translate(-50%, -50%);
-        width: 7px;
-      }
-
-      .stop.terminus .stop-dot {
-        background: var(--spt-fg);
-        border-color: var(--spt-fg);
-        height: 9px;
-        width: 9px;
-      }
-
-      .stop-name {
-        font-size: 0.82rem;
+      .leg-route {
+        font-size: 0.8rem;
         font-weight: normal;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
-      .stop.terminus .stop-name {
-        font-weight: bold;
-      }
-
-      /* An elided run of stops: dash the rail above this dot. */
-      .stop.gap .stop-rail::before {
-        background: none;
-        border-left: 2px dotted rgba(255, 255, 254, 0.45);
-        width: 0;
-      }
-
-      /* A change of train: hollow accent dot and the new line beside the name. */
-      .stop.change .stop-dot {
-        background: var(--spt-bg);
-        border-color: var(--spt-accent);
-        height: 9px;
-        width: 9px;
-      }
-
-      .stop.change .stop-name {
-        font-weight: bold;
-      }
-
-      .stop-line {
-        background: var(--spt-accent);
-        border-radius: 2px;
-        color: #000;
-        font-size: 0.68rem;
-        font-weight: bold;
-        margin-left: 6px;
-        padding: 1px 4px;
-        vertical-align: 1px;
-        white-space: nowrap;
-      }
-
-      .stop-platform {
+      .leg-platform {
         color: rgba(255, 255, 254, 0.7);
         font-size: 0.7rem;
         font-weight: normal;
+        white-space: nowrap;
+      }
+
+      /* The wait between two legs, with a dotted rail standing in for it. */
+      .leg-wait {
+        align-items: center;
+        color: var(--spt-accent);
+        display: flex;
+        font-size: 0.7rem;
+        font-weight: normal;
+        gap: 8px;
+        padding: 2px 0 2px 1.2em;
+      }
+
+      .leg-wait-rail {
+        border-left: 2px dotted var(--spt-accent);
+        display: inline-block;
+        height: 12px;
+        opacity: 0.8;
+      }
+
+      @media (max-width: 480px) {
+        .leg {
+          grid-template-columns: 6.6em auto 1fr;
+        }
+
+        .leg-platform {
+          display: none;
+        }
       }
 
       .empty {
@@ -614,71 +561,52 @@ class SwissPublicTransportCard extends LitElement {
 
   // The integration does not expose intermediate stops, so they come from an
   // optional REST sensor whose `stops` attribute holds the API's passList.
-  // Flatten the REST sensor's legs into one stop list, marking where the train
-  // changes. Each leg carries its own line, so a transfer is the boundary
-  // between two consecutive legs.
-  _stopsForLine(line) {
+  // The integration reports only a transfer count, so the journey's legs come
+  // from an optional REST sensor. Each leg is one train: where it is caught,
+  // where it is left, and the line.
+  _legsForDeparture(departure) {
     const entityId = this.config.stops_entity;
     if (!entityId) return [];
 
-    const connections = this.hass.states[entityId]?.attributes?.stops;
+    const connections = this.hass.states[entityId]?.attributes?.legs;
     if (!Array.isArray(connections)) return [];
 
-    // Pick the connection whose first leg matches this departure's line.
-    const candidates = connections
-      .map((legs) => (Array.isArray(legs) ? legs.filter((l) => l?.stops?.length > 1) : []))
-      .filter((legs) => legs.length);
+    const candidates = connections.filter(
+      (legs) => Array.isArray(legs) && legs.length && legs[0]?.dep
+    );
     if (!candidates.length) return [];
 
-    const connection =
-      candidates.find((legs) => line && legs[0].line && legs[0].line.startsWith(line)) ||
-      candidates[0];
+    // Match the connection leaving at this departure's time; the sensor and the
+    // integration poll independently, so allow a minute of drift.
+    const target = departure instanceof Date ? departure.getTime() : NaN;
+    const connection = Number.isNaN(target)
+      ? candidates[0]
+      : candidates.find((legs) => {
+          const dep = new Date(legs[0].dep).getTime();
+          return Math.abs(dep - target) < 60000;
+        });
+    if (!connection) return [];
 
-    const stops = connection.flatMap((leg, legIndex) =>
-      leg.stops.map((station, i) => ({
-        station,
-        platform: leg.plats?.[i] || '',
-        time: leg.times?.[i] || leg.deps?.[i] || '',
-        // The first stop of a later leg is where you change trains.
-        change: legIndex > 0 && i === 0,
-        line: legIndex > 0 && i === 0 ? this._lineLabel(leg.line) : '',
-      }))
-    );
+    return connection.map((leg, i) => {
+      const previous = connection[i - 1];
+      const arrival = previous ? new Date(previous.arr).getTime() : null;
+      const boarding = new Date(leg.dep).getTime();
+      const waitMin =
+        arrival && !Number.isNaN(arrival) && !Number.isNaN(boarding)
+          ? Math.round((boarding - arrival) / 60000)
+          : null;
 
-    return this._collapse(stops);
-  }
-
-  // A bus route can call at fifty request stops, which no board should list.
-  // Keep the endpoints and every change, and elide the rest.
-  _collapse(stops) {
-    const max = this.config.max_stops ?? 12;
-    if (max === 0 || stops.length <= max) return stops;
-
-    const keep = new Set([0, stops.length - 1]);
-    stops.forEach((stop, i) => {
-      if (stop.change) {
-        keep.add(i);
-        if (i > 0) keep.add(i - 1);
-      }
+      return {
+        line: this._lineLabel(leg.line),
+        lineType: (leg.line || '').replace(/[0-9]/g, ''),
+        from: leg.from || '',
+        to: leg.to || '',
+        dep: this._clock(leg.dep),
+        arr: this._clock(leg.arr),
+        platform: leg.plat || '',
+        wait: waitMin !== null && waitMin > 0 ? waitMin : null,
+      };
     });
-
-    // Spread any remaining budget evenly over the untouched stops.
-    const remaining = max - keep.size;
-    if (remaining > 0) {
-      const free = stops.map((_, i) => i).filter((i) => !keep.has(i));
-      const step = free.length / (remaining + 1);
-      for (let n = 1; n <= remaining; n++) {
-        const pick = free[Math.round(n * step) - 1];
-        if (pick !== undefined) keep.add(pick);
-      }
-    }
-
-    const sorted = [...keep].sort((a, b) => a - b);
-    return sorted.map((index, n) => ({
-      ...stops[index],
-      // Mark a gap so the rail can show the omission.
-      gapBefore: n > 0 && index - sorted[n - 1] > 1,
-    }));
   }
 
   // The integration reports category + number, e.g. "SN013841" for a train whose
@@ -723,7 +651,7 @@ class SwissPublicTransportCard extends LitElement {
         link,
         name,
         platform: this._state(entities.platform),
-        stops: this._stopsForLine(line),
+        legs: this._legsForDeparture(this._time(entities.departure0)),
         time: this._time(entities.departure0),
         transfers: this._state(entities.transfers),
       },
@@ -775,39 +703,35 @@ class SwissPublicTransportCard extends LitElement {
         </tr>
       `;
 
-      // Only the next departure carries the stop sequence.
-      if (index !== 0 || !trip.stops?.length) return [row];
+      // Only the next departure carries the leg breakdown.
+      if (index !== 0 || !trip.legs?.length || trip.legs.length < 2) return [row];
 
       return [
         row,
         html`
-          <tr class="stops">
+          <tr class="legs">
             <td colspan="5">
               <div class="journey">
-                ${trip.stops.map((stop, i) => {
-                  const terminus = i === 0 || i === trip.stops.length - 1;
-                  const classes = [
-                    'stop',
-                    terminus ? 'terminus' : '',
-                    stop.change ? 'change' : '',
-                    stop.gapBefore ? 'gap' : '',
-                  ].join(' ');
-                  return html`
-                    <div class="${classes}">
-                      <span class="stop-time">${this._clock(stop.time)}</span>
-                      <span class="stop-rail"><span class="stop-dot"></span></span>
-                      <span class="stop-name">
-                        ${stop.station}
-                        ${stop.change && stop.line
-                          ? html`<span class="stop-line">${stop.line}</span>`
-                          : ''}
-                      </span>
-                      <span class="stop-platform">
-                        ${stop.platform ? `${this._t('platform')} ${stop.platform}` : ''}
+                ${trip.legs.map(
+                  (leg) => html`
+                    ${leg.wait
+                      ? html`
+                          <div class="leg-wait">
+                            <span class="leg-wait-rail"></span>
+                            <span>${leg.wait} ${this._t('min')} ${this._t('wait')}</span>
+                          </div>
+                        `
+                      : ''}
+                    <div class="leg">
+                      <span class="leg-time">${leg.dep} → ${leg.arr}</span>
+                      <span class="line ${leg.lineType}">${leg.line}</span>
+                      <span class="leg-route">${leg.from} → ${leg.to}</span>
+                      <span class="leg-platform">
+                        ${leg.platform ? `${this._t('platform')} ${leg.platform}` : ''}
                       </span>
                     </div>
-                  `;
-                })}
+                  `
+                )}
               </div>
             </td>
           </tr>
