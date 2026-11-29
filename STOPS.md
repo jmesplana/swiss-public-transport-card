@@ -89,6 +89,25 @@ times and platforms. Later departures stay as compact rows.
 
 Omit `stops_entity` and the card behaves exactly as before.
 
+### Long routes
+
+A bus route can call at fifty request stops. By default the card keeps twelve
+rows: both endpoints, every change of train and the stop before it, and a spread
+of the rest. Elided runs show as a dotted rail.
+
+```yaml
+max_stops: 20 # default 12; 0 shows every stop
+```
+
+Changes and endpoints are always kept, so a very low `max_stops` on a route with
+several transfers can still exceed it.
+
+### Transfers
+
+The change stations come from this sensor, so they need it configured. The
+transfer _count_ next to the duration ("19 min · direct", "45 min · 1 change")
+comes from the integration and needs no setup.
+
 ## Notes
 
 - One REST sensor covers one route. Add another `- resource:` block per route.

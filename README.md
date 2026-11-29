@@ -16,6 +16,7 @@ A minimalistic, SBB-style departure board for [Home Assistant](https://github.co
 - 🌐 **Multilingual**: Supports English, German, French, and Italian.
 - 🔄 **Manual Refresh**: Built-in button to trigger entity updates.
 - 🚏 **Intermediate Stops**: Optional stop sequence under the next departure (see [STOPS.md](STOPS.md)).
+- 🔀 **Transfers**: Change count beside the duration, and change stations marked in the stop sequence.
 
 ## Installation
 
@@ -53,6 +54,7 @@ The card features a built-in visual editor. Simply add the card to your dashboar
 - **Devices**: A list of `device_id`.
 - **Stops entity** (optional): A sensor whose `stops` attribute holds the route's
   intermediate stops. See [STOPS.md](STOPS.md) for the REST sensor that provides it.
+- **Max stops** (optional): Rows to keep in the stop sequence; `0` shows every stop.
 
 ### YAML Example
 

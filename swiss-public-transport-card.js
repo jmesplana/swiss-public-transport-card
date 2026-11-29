@@ -17,6 +17,9 @@ const TRANSLATIONS = {
     refresh: 'Refresh',
     stops: 'Stops',
     via: 'via',
+    direct: 'direct',
+    change: 'change',
+    changes: 'changes',
   },
   it: {
     line: 'Linea',
@@ -34,6 +37,9 @@ const TRANSLATIONS = {
     refresh: 'Aggiorna',
     stops: 'Fermate',
     via: 'via',
+    direct: 'diretto',
+    change: 'cambio',
+    changes: 'cambi',
   },
   fr: {
     line: 'Ligne',
@@ -51,6 +57,9 @@ const TRANSLATIONS = {
     refresh: 'Actualiser',
     stops: 'Arrêts',
     via: 'via',
+    direct: 'direct',
+    change: 'changement',
+    changes: 'changements',
   },
   de: {
     line: 'Linie',
@@ -68,6 +77,9 @@ const TRANSLATIONS = {
     refresh: 'Aktualisieren',
     stops: 'Haltestellen',
     via: 'über',
+    direct: 'direkt',
+    change: 'Umstieg',
+    changes: 'Umstiege',
   },
 };
 
@@ -104,6 +116,11 @@ class SwissPublicTransportCard extends LitElement {
           name: 'stops_entity',
           required: false,
           selector: { entity: { domain: 'sensor' } },
+        },
+        {
+          name: 'max_stops',
+          required: false,
+          selector: { number: { min: 0, max: 60, mode: 'box' } },
         },
       ],
     };
@@ -396,6 +413,37 @@ class SwissPublicTransportCard extends LitElement {
         font-weight: bold;
       }
 
+      /* An elided run of stops: dash the rail above this dot. */
+      .stop.gap .stop-rail::before {
+        background: none;
+        border-left: 2px dotted rgba(255, 255, 254, 0.45);
+        width: 0;
+      }
+
+      /* A change of train: hollow accent dot and the new line beside the name. */
+      .stop.change .stop-dot {
+        background: var(--spt-bg);
+        border-color: var(--spt-accent);
+        height: 9px;
+        width: 9px;
+      }
+
+      .stop.change .stop-name {
+        font-weight: bold;
+      }
+
+      .stop-line {
+        background: var(--spt-accent);
+        border-radius: 2px;
+        color: #000;
+        font-size: 0.68rem;
+        font-weight: bold;
+        margin-left: 6px;
+        padding: 1px 4px;
+        vertical-align: 1px;
+        white-space: nowrap;
+      }
+
       .stop-platform {
         color: rgba(255, 255, 254, 0.7);
         font-size: 0.7rem;
@@ -566,6 +614,9 @@ class SwissPublicTransportCard extends LitElement {
 
   // The integration does not expose intermediate stops, so they come from an
   // optional REST sensor whose `stops` attribute holds the API's passList.
+  // Flatten the REST sensor's legs into one stop list, marking where the train
+  // changes. Each leg carries its own line, so a transfer is the boundary
+  // between two consecutive legs.
   _stopsForLine(line) {
     const entityId = this.config.stops_entity;
     if (!entityId) return [];
@@ -573,18 +624,60 @@ class SwissPublicTransportCard extends LitElement {
     const connections = this.hass.states[entityId]?.attributes?.stops;
     if (!Array.isArray(connections)) return [];
 
-    const legs = connections
-      .flat()
-      .filter((leg) => leg && Array.isArray(leg.stops) && leg.stops.length > 1);
-    if (!legs.length) return [];
+    // Pick the connection whose first leg matches this departure's line.
+    const candidates = connections
+      .map((legs) => (Array.isArray(legs) ? legs.filter((l) => l?.stops?.length > 1) : []))
+      .filter((legs) => legs.length);
+    if (!candidates.length) return [];
 
-    // Prefer the leg whose line matches this departure; fall back to the first.
-    const leg = legs.find((l) => line && l.line && l.line.startsWith(line)) || legs[0];
+    const connection =
+      candidates.find((legs) => line && legs[0].line && legs[0].line.startsWith(line)) ||
+      candidates[0];
 
-    return leg.stops.map((station, i) => ({
-      station,
-      platform: leg.plats?.[i] || '',
-      time: leg.times?.[i] || leg.deps?.[i] || '',
+    const stops = connection.flatMap((leg, legIndex) =>
+      leg.stops.map((station, i) => ({
+        station,
+        platform: leg.plats?.[i] || '',
+        time: leg.times?.[i] || leg.deps?.[i] || '',
+        // The first stop of a later leg is where you change trains.
+        change: legIndex > 0 && i === 0,
+        line: legIndex > 0 && i === 0 ? this._lineLabel(leg.line) : '',
+      }))
+    );
+
+    return this._collapse(stops);
+  }
+
+  // A bus route can call at fifty request stops, which no board should list.
+  // Keep the endpoints and every change, and elide the rest.
+  _collapse(stops) {
+    const max = this.config.max_stops ?? 12;
+    if (max === 0 || stops.length <= max) return stops;
+
+    const keep = new Set([0, stops.length - 1]);
+    stops.forEach((stop, i) => {
+      if (stop.change) {
+        keep.add(i);
+        if (i > 0) keep.add(i - 1);
+      }
+    });
+
+    // Spread any remaining budget evenly over the untouched stops.
+    const remaining = max - keep.size;
+    if (remaining > 0) {
+      const free = stops.map((_, i) => i).filter((i) => !keep.has(i));
+      const step = free.length / (remaining + 1);
+      for (let n = 1; n <= remaining; n++) {
+        const pick = free[Math.round(n * step) - 1];
+        if (pick !== undefined) keep.add(pick);
+      }
+    }
+
+    const sorted = [...keep].sort((a, b) => a - b);
+    return sorted.map((index, n) => ({
+      ...stops[index],
+      // Mark a gap so the rail can show the omission.
+      gapBefore: n > 0 && index - sorted[n - 1] > 1,
     }));
   }
 
@@ -592,6 +685,21 @@ class SwissPublicTransportCard extends LitElement {
   // number is an internal 013841, or "BN12" for night bus line N12. SBB shows the
   // category alone in the first case and the line in the second, so drop a long
   // zero-padded number and keep a short designation.
+  _details(trip) {
+    const parts = [];
+    if (trip.duration) parts.push(`${trip.duration} ${this._t('min')}`);
+    const transfers = this._transfersLabel(trip.transfers);
+    if (transfers) parts.push(transfers);
+    return parts.join(' · ');
+  }
+
+  _transfersLabel(transfers) {
+    const count = parseInt(transfers, 10);
+    if (Number.isNaN(count)) return '';
+    if (count === 0) return this._t('direct');
+    return `${count} ${count === 1 ? this._t('change') : this._t('changes')}`;
+  }
+
   _lineLabel(line) {
     if (!line) return '';
     const match = line.match(/^([A-Za-z]+)(.*)$/);
@@ -660,7 +768,7 @@ class SwissPublicTransportCard extends LitElement {
             <div class="name">
               ${trip.name}${trip.delay ? html`<span class="delay">+${trip.delay}'</span>` : ''}
             </div>
-            <div class="details">${trip.duration ? `${trip.duration} ${this._t('min')}` : ''}</div>
+            <div class="details">${this._details(trip)}</div>
           </td>
           <td class="platform">${trip.platform}</td>
           <td class="info">${this._countdown(trip.time)}</td>
@@ -678,11 +786,22 @@ class SwissPublicTransportCard extends LitElement {
               <div class="journey">
                 ${trip.stops.map((stop, i) => {
                   const terminus = i === 0 || i === trip.stops.length - 1;
+                  const classes = [
+                    'stop',
+                    terminus ? 'terminus' : '',
+                    stop.change ? 'change' : '',
+                    stop.gapBefore ? 'gap' : '',
+                  ].join(' ');
                   return html`
-                    <div class="stop ${terminus ? 'terminus' : ''}">
+                    <div class="${classes}">
                       <span class="stop-time">${this._clock(stop.time)}</span>
                       <span class="stop-rail"><span class="stop-dot"></span></span>
-                      <span class="stop-name">${stop.station}</span>
+                      <span class="stop-name">
+                        ${stop.station}
+                        ${stop.change && stop.line
+                          ? html`<span class="stop-line">${stop.line}</span>`
+                          : ''}
+                      </span>
                       <span class="stop-platform">
                         ${stop.platform ? `${this._t('platform')} ${stop.platform}` : ''}
                       </span>
