@@ -588,6 +588,19 @@ class SwissPublicTransportCard extends LitElement {
     }));
   }
 
+  // The integration reports category + number, e.g. "SN013841" for a train whose
+  // number is an internal 013841, or "BN12" for night bus line N12. SBB shows the
+  // category alone in the first case and the line in the second, so drop a long
+  // zero-padded number and keep a short designation.
+  _lineLabel(line) {
+    if (!line) return '';
+    const match = line.match(/^([A-Za-z]+)(.*)$/);
+    if (!match) return line;
+    const [, category, number] = match;
+    if (!number) return category;
+    return /^0\d+$/.test(number) || number.length > 3 ? category : category + number;
+  }
+
   _toTrip(entities, link, name) {
     const line = this._state(entities.line);
     const delay = parseInt(this._state(entities.delay), 10);
@@ -597,7 +610,7 @@ class SwissPublicTransportCard extends LitElement {
       {
         delay: Number.isNaN(delay) || delay === 0 ? '' : delay,
         duration: Number.isNaN(durationMin) ? '' : (60 * durationMin).toFixed(0),
-        line,
+        line: this._lineLabel(line),
         lineType: line.replace(/[0-9]/g, ''),
         link,
         name,
