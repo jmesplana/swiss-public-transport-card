@@ -16,8 +16,7 @@ A minimalistic, SBB-style departure board for [Home Assistant](https://github.co
 - 🌐 **Multilingual**: Supports English, German, French, and Italian.
 - 🔄 **Manual Refresh**: Built-in button to trigger entity updates.
 - 🔀 **Transfers**: Change count beside the duration, and an optional leg-by-leg
-  breakdown showing where you change, what you catch, and how long you wait
-  (see [JOURNEY.md](JOURNEY.md)).
+  breakdown showing where you change, what you catch, and how long you wait.
 
 ## Installation
 
@@ -53,8 +52,8 @@ The card features a built-in visual editor. Simply add the card to your dashboar
 - **Title**: Header text for your board.
 - **Language**: Choose between EN, DE, FR, IT using a sleek toggle group.
 - **Devices**: A list of `device_id`.
-- **Stops entity** (optional): A sensor whose `legs` attribute holds the journey's
-  legs. See [JOURNEY.md](JOURNEY.md) for the REST sensor that provides it.
+- **Show legs** (optional): Break the next departure into its legs, showing
+  where you change trains, which train you catch, and how long you wait.
 
 ### YAML Example
 
@@ -67,10 +66,31 @@ language: 'de'
 devices:
   - f8823c9172087654a9b1c9e3d8f
   - a1b2c3d4e5f6g7h8i9j0k1l2m3n
-stops_entity: sensor.geneva_journey # optional
+show_legs: true # optional
 ```
 
 > **Note**: To find your `device_id`, go to **Settings > Devices & Services > Swiss Public Transport** and check the URL of the device page or use the Developer Tools.
+
+### Journey legs
+
+The integration reports how many changes a journey needs but not where they
+are, and its `fetch_connections` action returns the same scalar fields. With
+`show_legs: true` the card fetches the journey from
+[transport.opendata.ch](https://transport.opendata.ch) — the same API the
+integration uses — taking the stations from the device you already selected, so
+a route is never configured twice. Change it in the integration and the card
+follows.
+
+```
+05:58 → 06:39  S40  Villaz-St-Pierre → Lausanne   Plat. 2
+       ⋮ 7 min wait
+06:46 → 07:35  IC1  Lausanne → Genève             Plat. 4
+```
+
+Direct connections show no breakdown. The request is made from the browser, so
+it needs internet access from the device viewing the dashboard, and is cached
+for three minutes. It applies to a board showing a single device: a breakdown
+of several routes at once would be ambiguous.
 
 ## Credits
 

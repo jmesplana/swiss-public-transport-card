@@ -12,6 +12,8 @@ export default [
         window: 'readonly',
         document: 'readonly',
         customElements: 'readonly',
+        fetch: 'readonly',
+        URLSearchParams: 'readonly',
         HTMLElement: 'readonly',
         CustomEvent: 'readonly',
         setInterval: 'readonly',

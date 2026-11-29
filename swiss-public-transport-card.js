@@ -1,5 +1,7 @@
 import { LitElement, html, css } from 'https://unpkg.com/lit-element@2.0.1/lit-element.js?module';
 
+const API = 'https://transport.opendata.ch/v1';
+
 const TRANSLATIONS = {
   en: {
     line: 'Line',
@@ -116,11 +118,7 @@ class SwissPublicTransportCard extends LitElement {
             },
           },
         },
-        {
-          name: 'stops_entity',
-          required: false,
-          selector: { entity: { domain: 'sensor' } },
-        },
+        { name: 'show_legs', required: false, selector: { boolean: {} } },
       ],
     };
   }
@@ -499,6 +497,8 @@ class SwissPublicTransportCard extends LitElement {
     }
 
     if (changedProperties.has('hass')) {
+      this._refreshLegs();
+
       this._trips = Object.entries(this._entitiesByDevice)
         .flatMap(([_, { entities, link, name }]) => this._toTrip(entities, link, name))
         .sort((a, b) => a.time - b.time);
@@ -561,30 +561,103 @@ class SwissPublicTransportCard extends LitElement {
 
   // The integration does not expose intermediate stops, so they come from an
   // optional REST sensor whose `stops` attribute holds the API's passList.
-  // The integration reports only a transfer count, so the journey's legs come
-  // from an optional REST sensor. Each leg is one train: where it is caught,
-  // where it is left, and the line.
-  _legsForDeparture(departure) {
-    const entityId = this.config.stops_entity;
-    if (!entityId) return [];
+  // The integration reports a transfer count but not the journey, and its
+  // fetch_connections action returns the same scalars. So the legs are fetched
+  // from the API the integration itself uses, with the stations taken from the
+  // device the user already picked — nothing is configured twice.
+  // Fetch at most once every few minutes, and only for a single-device board:
+  // the breakdown belongs to one route, and several would be ambiguous.
+  _refreshLegs() {
+    if (!this.config.show_legs) return;
 
-    const connections = this.hass.states[entityId]?.attributes?.legs;
-    if (!Array.isArray(connections)) return [];
+    const devices = Object.keys(this._entitiesByDevice || {});
+    if (devices.length !== 1) return;
 
-    const candidates = connections.filter(
-      (legs) => Array.isArray(legs) && legs.length && legs[0]?.dep
+    const deviceName = this.hass.devices[devices[0]]?.name;
+    if (!deviceName) return;
+
+    const now = Date.now();
+    if (this._legsFetchedFor === deviceName && this._legsFetchedAt > now - 180000) return;
+
+    this._legsFetchedFor = deviceName;
+    this._legsFetchedAt = now;
+
+    this._fetchLegs(deviceName)
+      .then((legs) => {
+        this._legs = legs;
+        this._legsError = null;
+        this.requestUpdate();
+      })
+      .catch((error) => {
+        this._legsError = error.message;
+        this.requestUpdate();
+      });
+  }
+
+  async _fetchLegs(deviceName) {
+    const [from, to] = this._route(deviceName);
+    if (!from || !to) return [];
+
+    const params = new URLSearchParams({ from, to, limit: '6' });
+    for (const field of [
+      'connections/sections/journey/category',
+      'connections/sections/journey/number',
+      'connections/sections/departure/station/name',
+      'connections/sections/departure/departure',
+      'connections/sections/departure/platform',
+      'connections/sections/arrival/station/name',
+      'connections/sections/arrival/arrival',
+    ]) {
+      params.append('fields[]', field);
+    }
+
+    const response = await fetch(`${API}/connections?${params}`);
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+
+    const data = await response.json();
+    return (data.connections || []).map((connection) =>
+      (connection.sections || [])
+        .filter((section) => section.journey)
+        .map((section) => ({
+          line: (section.journey.category || '') + (section.journey.number || ''),
+          from: section.departure?.station?.name || '',
+          to: section.arrival?.station?.name || '',
+          dep: section.departure?.departure || '',
+          arr: section.arrival?.arrival || '',
+          plat: section.departure?.platform || '',
+        }))
     );
+  }
+
+  // Device titles are "<start> <destination>". Either station may contain
+  // spaces, but the API resolves partial names, so splitting at the first space
+  // is enough: "Zürich HB Bern" resolves as Zürich HB -> Bern either way.
+  _route(deviceName) {
+    if (!deviceName) return [];
+    const separated = deviceName.split(/\s+[-–>]\s+/);
+    if (separated.length > 1) {
+      return [separated[0].trim(), separated[separated.length - 1].trim()];
+    }
+    const index = deviceName.indexOf(' ');
+    if (index < 0) return [];
+    return [deviceName.slice(0, index).trim(), deviceName.slice(index + 1).trim()];
+  }
+
+  // Pick the fetched connection leaving at this departure, allowing drift since
+  // the card and the integration poll independently.
+  _legsForDeparture(departure) {
+    if (!this.config.show_legs) return [];
+
+    const connections = this._legs;
+    if (!Array.isArray(connections) || !connections.length) return [];
+
+    const target = departure instanceof Date ? departure.getTime() : NaN;
+    const candidates = connections.filter((legs) => legs.length && legs[0]?.dep);
     if (!candidates.length) return [];
 
-    // Match the connection leaving at this departure's time; the sensor and the
-    // integration poll independently, so allow a minute of drift.
-    const target = departure instanceof Date ? departure.getTime() : NaN;
     const connection = Number.isNaN(target)
       ? candidates[0]
-      : candidates.find((legs) => {
-          const dep = new Date(legs[0].dep).getTime();
-          return Math.abs(dep - target) < 60000;
-        });
+      : candidates.find((legs) => Math.abs(new Date(legs[0].dep).getTime() - target) < 90000);
     if (!connection) return [];
 
     return connection.map((leg, i) => {
